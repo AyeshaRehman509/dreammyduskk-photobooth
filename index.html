@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dreammyduskk — Photobooth</title>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <style>
+    :root {
+      --cream: #f6f1e7;
+      --black: #161616;
+      --cherry: #8b1e24;
+      --border: #2b2b2b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Space Mono', monospace;
+      background-color: #ece5d8;
+      color: #1c1c1c;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    .screen {
+      display: none;
+      width: 100%;
+      max-width: 1050px;
+      background: #faf6ee;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 36px;
+      box-shadow: 8px 8px 0px var(--border);
+    }
+    .screen.active { display: block; }
+    #screen1 { max-width: 540px; text-align: center; padding: 50px 36px; }
+    .brand-badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      border: 1.5px solid var(--border);
+      padding: 4px 12px;
+      border-radius: 99px;
+      margin-bottom: 16px;
+      background: #fff;
+    }
+    .brand-title {
+      font-family: 'Playfair Display', serif;
+      font-style: italic;
+      font-size: 3rem;
+      margin-bottom: 10px;
+      color: var(--cherry);
+    }
+    .brand-subtitle { font-size: 0.9rem; color: #555; margin-bottom: 30px; line-height: 1.5; }
+    .input-group { text-align: left; margin-bottom: 24px; }
+    .input-group label { display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 8px; }
+    input[type="text"] {
+      width: 100%;
+      padding: 14px 16px;
+      font-family: 'Courier Prime', monospace;
+      font-size: 1rem;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      outline: none;
+    }
+    .btn {
+      font-family: 'Space Mono', monospace;
+      font-weight: 700;
+      font-size: 1rem;
+      padding: 14px 28px;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      background: var(--cherry);
+      color: #fff;
+      cursor: pointer;
+      box-shadow: 4px 4px 0px var(--border);
+    }
+    .btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 2px 2px 0px var(--border); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: #fff; color: var(--border); }
+    .booth-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1.5px solid #e0d8c8;
+    }
+    .mini-logo { font-family: 'Playfair Display', serif; font-style: italic; font-weight: 700; font-size: 1.4rem; color: var(--cherry); }
+    .booth-layout { display: grid; grid-template-columns: 1.3fr 0.9fr; gap: 28px; align-items: start; }
+    .camera-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #111;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    .filter-original { filter: none; }
+    .filter-90s { filter: contrast(0.92) saturate(0.85) sepia(0.28) brightness(1.06); }
+    .filter-bw { filter: grayscale(1) contrast(1.18); }
+    .filter-y2k { filter: contrast(1.18) saturate(1.32) hue-rotate(-8deg) brightness(1.04); }
+    .corner-overlay { pointer-events: none; position: absolute; inset: 12px; border: 2px dashed rgba(255, 245, 225, 0.75); display: none; }
+    .corner-overlay.visible { display: block; }
+    .countdown-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: 'Playfair Display', serif;
+      font-size: 6rem;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.75);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .countdown-overlay.active { opacity: 1; }
+    .shutter-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+    .shutter-flash.flash { animation: flashAnim 0.45s ease-out; }
+    @keyframes flashAnim { 0% { opacity: 1; } 100% { opacity: 0; } }
+    .controls-panel h3, .editor-panel h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; color: #444; }
+    .option-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 22px; }
+    .chip {
+      padding: 10px 12px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.82rem;
+      cursor: pointer;
+      text-align: center;
+    }
+    .chip.selected { background: var(--border); color: #fff; font-weight: 700; }
+    .shot-tracker { display: flex; gap: 10px; margin-bottom: 22px; }
+    .slot-pill {
+      flex: 1;
+      height: 44px;
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 0.8rem;
+      background: #fff;
+    }
+    .slot-pill.filled { border-style: solid; background: #e3f5e8; color: #165b2c; font-weight: 700; }
+    .result-layout { display: grid; grid-template-columns: 320px 1fr; gap: 36px; align-items: start; }
+    .strip-preview-container { display: flex; justify-content: center; background: #e5dec9; padding: 20px; border-radius: 12px; border: 2px solid var(--border); }
+    #finalCanvas { width: 100%; max-width: 260px; height: auto; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25); }
+    .editor-panel h2 { font-family: 'Playfair Display', serif; font-size: 2rem; margin-bottom: 6px; }
+    .editor-panel p { font-size: 0.85rem; color: #555; margin-bottom: 22px; }
+    .action-row { display: flex; gap: 14px; margin-top: 26px; flex-wrap: wrap; }
+    @media (max-width: 820px) { .booth-layout, .result-layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+  <section id="screen1" class="screen active">
+    <div class="brand-badge">Est. 2026 • Studio Booth</div>
+    <h1 class="brand-title">dreammyduskk</h1>
+    <p class="brand-subtitle">Step inside, strike 4 poses, and print your custom vintage photo strip.</p>
+    <div class="input-group">
+      <label for="userCaptionInput">Add your name, date, or custom strip note:</label>
+      <input type="text" id="userCaptionInput" maxlength="32" placeholder="e.g., Sarah & Maya • Night Out" />
+    </div>
+    <button type="button" class="btn" id="enterBtn">Enter Booth →</button>
+  </section>
+
+  <section id="screen2" class="screen">
+    <div class="booth-header">
+      <span class="mini-logo">dreammyduskk</span>
+      <span style="font-size: 0.8rem; color: #666;">4-Shot Strip Mode</span>
+    </div>
+    <div class="booth-layout">
+      <div class="camera-wrapper">
+        <video id="video" autoplay playsinline class="filter-original"></video>
+        <div id="cornerOverlay" class="corner-overlay"></div>
+        <div id="countdownOverlay" class="countdown-overlay">3</div>
+        <div id="shutterFlash" class="shutter-flash"></div>
+      </div>
+      <div class="controls-panel">
+        <h3>1. Shot Count (4 Photos)</h3>
+        <div class="shot-tracker">
+          <div class="slot-pill" id="slot0">1</div>
+          <div class="slot-pill" id="slot1">2</div>
+          <div class="slot-pill" id="slot2">3</div>
+          <div class="slot-pill" id="slot3">4</div>
+        </div>
+        <h3>2. Filters</h3>
+        <div class="option-grid" id="filterOptions">
+          <button type="button" class="chip selected" data-filter="original">Original</button>
+          <button type="button" class="chip" data-filter="90s">90's Film</button>
+          <button type="button" class="chip" data-filter="bw">B and W</button>
+          <button type="button" class="chip" data-filter="y2k">Y2K Digi</button>
+        </div>
+        <h3>3. Frames</h3>
+        <div class="option-grid" id="frameOptions">
+          <button type="button" class="chip selected" data-frame="cream">Classic Cream</button>
+          <button type="button" class="chip" data-frame="black">Midnight Black</button>
+          <button type="button" class="chip" data-frame="cherry">Cherry Red</button>
+          <button type="button" class="chip" data-frame="vintage">Vintage Corners</button>
+        </div>
+        <button type="button" class="btn" id="startCaptureBtn" style="width: 100%;">Start Photo Session</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen3" class="screen">
+    <button id="closeBtn" style="float:right; background:white; color:#8b1e24; border:2px solid #2b2b2b; border-radius:50%; width:40px; height:40px; font-size:22px; cursor:pointer;">✕</button>
+
+    <div class="result-layout">
+      <div class="strip-preview-container">
+        <canvas id="finalCanvas"></canvas>
+      </div>
+      <div class="editor-panel">
+        <h2>Your Photo Strip</h2>
+        <p>Tweak your frame color, filter, or caption before downloading.</p>
+        <h3>Frame Color / Style</h3>
+        <div class="option-grid" id="editFrameOptions">
+          <button type="button" class="chip selected" data-frame="cream">Classic Cream</button>
+          <button type="button" class="chip" data-frame="black">Midnight Black</button>
+          <button type="button" class="chip" data-frame="cherry">Cherry Red</button>
+          <button type="button" class="chip" data-frame="vintage">Vintage Corners</button>
+        </div>
+        <h3>Filter</h3>
+        <div class="option-grid" id="editFilterOptions">
+          <button type="button" class="chip selected" data-filter="original">Original</button>
+          <button type="button" class="chip" data-filter="90s">90's Film</button>
+          <button type="button" class="chip" data-filter="bw">B and W</button>
+          <button type="button" class="chip" data-filter="y2k">Y2K Digi</button>
+        </div>
+        <div class="input-group">
+          <label for="editCaptionInput">Custom Caption:</label>
+          <input type="text" id="editCaptionInput" maxlength="32" placeholder="Add a custom note..." />
+        </div>
+        <div class="action-row">
+          <button type="button" class="btn" id="downloadBtn">Download Strip</button>
+          <button type="button" class="btn btn-secondary" id="retakeBtn">Retake Photos</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <script>
+    let selectedFilter = 'original';
+    let selectedFrame = 'cream';
+    let customCaption = '';
+    let capturedPhotos = new Array();
+    let stream = null;
+
+    const screens = {
+      s1: document.getElementById('screen1'),
+      s2: document.getElementById('screen2'),
+      s3: document.getElementById('screen3')
+    };
+    const video = document.getElementById('video');
+    const cornerOverlay = document.getElementById('cornerOverlay');
+    const countdownOverlay = document.getElementById('countdownOverlay');
+    const shutterFlash = document.getElementById('shutterFlash');
+    const startCaptureBtn = document.getElementById('startCaptureBtn');
+    const finalCanvas = document.getElementById('finalCanvas');
+    const ctx = finalCanvas.getContext('2d');
+
+    const FILTER_MAP = {
+      original: 'none',
+      '90s': 'contrast(1.12) saturate(1.25) sepia(0.22) brightness(1.03)',
+      bw: 'grayscale(1) contrast(1.25)',
+      y2k: 'contrast(1.28) saturate(1.45) hue-rotate(-8deg) brightness(1.06)'
+    };
+
+    const FRAME_MAP = {
+      cream: { bg: '#f6f1e7', text: '#222222', border: '#dfd7c8', corners: false },
+      black: { bg: '#161616', text: '#f5f5f5', border: '#333333', corners: false },
+      cherry: { bg: '#8b1e24', text: '#fff5f5', border: '#a82830', corners: false },
+      vintage: { bg: '#efe4cf', text: '#3b2818', border: '#8c6d46', corners: true }
+    };
+
+    function showScreen(screenKey) {
+      Object.values(screens).forEach(s => s.classList.remove('active'));
+      screens[screenKey].classList.add('active');
+    }
+
+    document.getElementById('enterBtn').addEventListener('click', async () => {
+      customCaption = document.getElementById('userCaptionInput').value.trim();
+      document.getElementById('editCaptionInput').value = customCaption;
+      showScreen('s2');
+      await initCamera();
+    });
+
+    async function initCamera() {
+      if (stream) return;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' },
+          audio: false
+        });
+        video.srcObject = stream;
+      } catch (err) {
+        alert('Camera access is needed! Please allow camera permissions in your browser.');
+      }
+    }
+
+    document.querySelectorAll('#filterOptions .chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedFilter = btn.dataset.filter;
+        syncOptionUI();
+      });
+    });
+
+    document.querySelectorAll('#frameOptions .chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedFrame = btn.dataset.frame;
+        syncOptionUI();
+      });
+    });
+
+    function syncOptionUI() {
+      document.querySelectorAll('.chip').forEach(b => {
+        if (b.dataset.filter) {
+          b.classList.toggle('selected', b.dataset.filter === selectedFilter);
+        }
+        if (b.dataset.frame) {
+          b.classList.toggle('selected', b.dataset.frame === selectedFrame);
+        }
+      });
+      video.className = 'filter-' + selectedFilter;
+      cornerOverlay.classList.toggle('visible', selectedFrame === 'vintage');
+    }
+
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    startCaptureBtn.addEventListener('click', async () => {
+      if (!stream) {
+        await initCamera();
+        if (!stream) return;
+      }
+      startCaptureBtn.disabled = true;
+      capturedPhotos = new Array();
+
+      for (let i = 0; i < 4; i++) {
+        const slot = document.getElementById('slot' + i);
+        slot.classList.remove('filled');
+        slot.textContent = i + 1;
+      }
+
+      for (let shot = 0; shot < 4; shot++) {
+        countdownOverlay.classList.add('active');
+        for (let count = 3; count >= 1; count--) {
+          countdownOverlay.textContent = count;
+          await sleep(850);
+        }
+        countdownOverlay.classList.remove('active');
+
+        shutterFlash.classList.remove('flash');
+        void shutterFlash.offsetWidth;
+        shutterFlash.classList.add('flash');
+
+        capturedPhotos.push(captureRawFrame());
+
+        const slot = document.getElementById('slot' + shot);
+        slot.classList.add('filled');
+        slot.textContent = '✓';
+
+        await sleep(600);
+      }
+
+      startCaptureBtn.disabled = false;
+      syncOptionUI();
+      renderVerticalStrip();
+      showScreen('s3');
+    });
+
+    function captureRawFrame() {
+      const offCanvas = document.createElement('canvas');
+      const targetW = 800;
+      const targetH = 600;
+      offCanvas.width = targetW;
+      offCanvas.height = targetH;
+      const offCtx = offCanvas.getContext('2d');
+
+      const vw = video.videoWidth || 800;
+      const vh = video.videoHeight || 600;
+      const targetRatio = targetW / targetH;
+      const videoRatio = vw / vh;
+
+      let sx = 0, sy = 0, sWidth = vw, sHeight = vh;
+      if (videoRatio > targetRatio) {
+        sWidth = vh * targetRatio;
+        sx = (vw - sWidth) / 2;
+      } else {
+        sHeight = vw / targetRatio;
+        sy = (vh - sHeight) / 2;
+      }
+
+      offCtx.translate(targetW, 0);
+      offCtx.scale(-1, 1);
+      offCtx.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, targetW, targetH);
+      return offCanvas;
+    }
+
+    function renderVerticalStrip() {
+      const theme = FRAME_MAP[selectedFrame];
+      const stripW = 600;
+      const padding = 36;
+      const photoW = stripW - padding * 2;
+      const photoH = Math.round(photoW * 0.75);
+      const gap = 24;
+      const footerH = 170;
+      const stripH = padding + (photoH * 4) + (gap * 3) + footerH;
+
+      finalCanvas.width = stripW;
+      finalCanvas.height = stripH;
+
+      ctx.fillStyle = theme.bg;
+      ctx.fillRect(0, 0, stripW, stripH);
+
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, stripW - 6, stripH - 6);
+
+      capturedPhotos.forEach((photoCanvas, idx) => {
+        const y = padding + idx * (photoH + gap);
+        ctx.save();
+        ctx.filter = FILTER_MAP[selectedFilter];
+        ctx.drawImage(photoCanvas, padding, y, photoW, photoH);
+        ctx.restore();
+
+        if (theme.corners) {
+          drawPhotoCorners(ctx, padding, y, photoW, photoH);
+        }
+      });
+
+      const footerCenterY = padding + (photoH * 4) + (gap * 3) + 48;
+      ctx.fillStyle = theme.text;
+      ctx.textAlign = 'center';
+
+      if (customCaption) {
+        ctx.font = 'bold 26px "Courier Prime", monospace';
+        ctx.fillText(customCaption, stripW / 2, footerCenterY);
+      }
+
+      const today = new Date().toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      });
+      ctx.font = '18px "Space Mono", monospace';
+      ctx.globalAlpha = 0.8;
+      ctx.fillText(today, stripW / 2, footerCenterY + (customCaption ? 36 : 12));
+
+      ctx.globalAlpha = 1;
+      ctx.font = 'italic bold 26px "Playfair Display", serif';
+      ctx.fillText('dreammyduskk', stripW / 2, footerCenterY + (customCaption ? 78 : 56));
+    }
+
+    function drawPhotoCorners(context, x, y, w, h) {
+      const size = 26;
+      context.fillStyle = '#3b2818';
+      context.beginPath();
+      context.moveTo(x, y); context.lineTo(x + size, y); context.lineTo(x, y + size);
+      context.fill();
+
+      context.beginPath();
+      context.moveTo(x + w, y); context.lineTo(x + w - size, y); context.lineTo(x + w, y + size);
+      context.fill();
+
+      context.beginPath();
+      context.moveTo(x, y + h); context.lineTo(x + size, y + h); context.lineTo(x, y + h - size);
+      context.fill();
+
+      context.beginPath();
+      context.moveTo(x + w, y + h); context.lineTo(x + w - size, y + h); context.lineTo(x + w, y + h - size);
+      context.fill();
+    }
+
+    document.querySelectorAll('#editFrameOptions .chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedFrame = btn.dataset.frame;
+        syncOptionUI();
+        renderVerticalStrip();
+      });
+    });
+
+    document.querySelectorAll('#editFilterOptions .chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedFilter = btn.dataset.filter;
+        syncOptionUI();
+        renderVerticalStrip();
+      });
+    });
+
+    document.getElementById('editCaptionInput').addEventListener('input', e => {
+      customCaption = e.target.value.trim();
+      renderVerticalStrip();
+    });
+
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = 'dreammyduskk-strip-' + Date.now() + '.png';
+      link.href = finalCanvas.toDataURL('image/png');
+      link.click();
+    });
+
+    document.getElementById('retakeBtn').addEventListener('click', () => {
+      capturedPhotos = new Array();
+      for (let i = 0; i < 4; i++) {
+        const slot = document.getElementById('slot' + i);
+        slot.classList.remove('filled');
+        slot.textContent = i + 1;
+      }
+      showScreen('s2');
+    });
+    document.getElementById('closeBtn').addEventListener('click', function() {
+    showScreen('s1');
+});
+  </script>
+</body>
+</html>
